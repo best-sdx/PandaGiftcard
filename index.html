@@ -251,20 +251,7 @@
       <div id="redeemPanel" class="main-panel hidden">
         <h2>🐼 เบิกโค้ด Panda</h2>
         <label>ประเภท Gift Card</label>
-        <div class="type-options">
-          <label class="type-option active">
-            <input type="radio" name="giftType" value="200" checked onchange="onGiftTypeChange()">
-            🐼 Panda 200
-          </label>
-          <label class="type-option">
-            <input type="radio" name="giftType" value="400" onchange="onGiftTypeChange()">
-            🐼 Panda 400
-          </label>
-          <label class="type-option">
-            <input type="radio" name="giftType" value="800" onchange="onGiftTypeChange()">
-            🐼 Panda 800
-          </label>
-        </div>
+        <div class="type-options" id="typeOptions"></div>
         <label>อีเมลหัวบ้าน</label>
         <input id="headEmail" type="email" placeholder="กรอกอีเมลหัวบ้าน">
         <button id="btn" onclick="submitForm()">🐼 เบิกโค้ด</button>
@@ -276,11 +263,7 @@
         <div class="admin-section">
           <h2>📦 เติมโค้ดเข้าคลัง</h2>
           <label>ประเภทโค้ดที่ต้องการเติม</label>
-          <select id="stockCodeType">
-            <option value="Panda 200">Panda 200</option>
-            <option value="Panda 400">Panda 400</option>
-            <option value="Panda 800">Panda 800</option>
-          </select>
+          <select id="stockCodeType"></select>
           <label>วางโค้ดที่ต้องการเติม</label>
           <textarea id="stockCodes" placeholder="วางโค้ดได้หลายบรรทัด เช่น&#10;CODE111111111111&#10;CODE222222222222"></textarea>
           <label>หมายเหตุ</label>
@@ -295,16 +278,34 @@
             เลือกประเภทแล้วกดเช็ค จะเห็นจำนวนคงเหลือและเลขโค้ดทั้งหมดที่ยังไม่ถูกเบิก
           </div>
           <label>ประเภทโค้ด</label>
-          <select id="stockCheckType">
-            <option value="Panda 200">Panda 200</option>
-            <option value="Panda 400">Panda 400</option>
-            <option value="Panda 800">Panda 800</option>
-          </select>
+          <select id="stockCheckType"></select>
           <div class="report-actions">
             <button class="admin-btn" onclick="loadStockCheck()">🔄 เช็คสต็อก</button>
             <button class="secondary-btn" onclick="clearStockCheck()">ล้าง</button>
           </div>
           <div id="stockCheckResult"></div>
+        </div>
+
+        <div class="admin-section report-box">
+          <h2>📥 ประวัติการเติมโค้ด</h2>
+          <div class="summary-filter-grid">
+            <div>
+              <label>กรองตาม Username ผู้เติม</label>
+              <input id="stockHistoryUsername" type="text" placeholder="เว้นว่าง = แสดงทุก Username">
+            </div>
+            <div>
+              <label>เลือกเดือน</label>
+              <input id="stockHistoryMonth" type="month">
+            </div>
+          </div>
+          <div class="report-empty" style="margin-top:12px;">
+            ดูว่าใครเติมโค้ดเข้าคลัง วันที่เท่าไร ประเภทไหน จำนวนเท่าไร (แสดง 200 รายการล่าสุดของเดือนที่เลือก)
+          </div>
+          <div class="report-actions">
+            <button class="admin-btn" onclick="loadStockHistory()">📥 ดูประวัติการเติม</button>
+            <button class="secondary-btn" onclick="clearStockHistory()">ล้าง</button>
+          </div>
+          <div id="stockHistoryResult"></div>
         </div>
 
         <div class="admin-section report-box">
@@ -368,7 +369,7 @@
     </div>
 
     <div id="result" class="result"></div>
-    <div class="note">🐼 Panda Premium Gift Card 400 / 800</div>
+    <div class="note" id="footerNote"></div>
   </div>
 
   <div id="modalOverlay" class="modal-overlay">
@@ -415,6 +416,7 @@
       getRedeemSummary: { fn: 'get_redeem_summary',    args: p => ({ p_username: _auth(p).username, p_token: _auth(p).token, p_target_username: p.targetUsername || '', p_month: p.month || '', p_date: p.date || '' }) },
       addStockCodes:    { fn: 'add_stock_codes',       args: p => ({ p_username: _auth(p).username, p_token: _auth(p).token, p_gift_type: p.codeType, p_raw_codes: p.rawCodes, p_note: p.note || '' }) },
       getStockCodes:    { fn: 'get_stock_codes',       args: p => ({ p_username: _auth(p).username, p_token: _auth(p).token, p_code_type: p.codeType }) },
+      getStockHistory:  { fn: 'get_stock_history',     args: p => ({ p_username: _auth(p).username, p_token: _auth(p).token, p_target_username: p.targetUsername || '', p_month: p.month || '' }) },
       getManagedUsers:  { fn: 'get_managed_users',     args: p => ({ p_username: _auth(p).username, p_token: _auth(p).token }) },
       upsertManagedUser:{ fn: 'upsert_managed_user',   args: p => ({ p_username: _auth(p).username, p_token: _auth(p).token, p_managed_username: p.username, p_password: p.password || '', p_display_name: p.displayName || '', p_role: p.role || 'USER', p_status: p.status || 'ACTIVE', p_note: p.note || '' }) },
       setManagedUserStatus: { fn: 'set_managed_user_status', args: p => ({ p_username: _auth(p).username, p_token: _auth(p).token, p_managed_username: p.username, p_status: p.status }) }
@@ -451,13 +453,37 @@
   <script>
     const SESSION_KEY = 'panda_gift_auth_v2';
 
+    // ponytail: เพิ่ม/ลดประเภทโค้ด แก้แค่บรรทัดนี้บรรทัดเดียว (ฝั่ง Supabase รับค่าอะไรก็ได้แล้ว)
+    const GIFT_TYPES = ['100', '300', '400'];
+    const GIFT_EMOJI = {};
+
+    function giftEmoji(type) { return GIFT_EMOJI[type] || '🐼'; }
+    function giftLabel(type) { return 'Panda ' + type; }
+
+    function buildGiftTypeUI() {
+      document.getElementById('typeOptions').innerHTML = GIFT_TYPES.map(function(type, i) {
+        return '<label class="type-option' + (i === 0 ? ' active' : '') + '">' +
+          '<input type="radio" name="giftType" value="' + escapeHtml(type) + '"' +
+          (i === 0 ? ' checked' : '') + ' onchange="onGiftTypeChange()"> ' +
+          giftEmoji(type) + ' ' + escapeHtml(giftLabel(type)) + '</label>';
+      }).join('');
+
+      const options = GIFT_TYPES.map(function(type) {
+        return '<option value="' + escapeHtml(giftLabel(type)) + '">' + escapeHtml(giftLabel(type)) + '</option>';
+      }).join('');
+      document.getElementById('stockCodeType').innerHTML = options;
+      document.getElementById('stockCheckType').innerHTML = options;
+
+      document.getElementById('footerNote').textContent = '🐼 Panda Premium Gift Card ' + GIFT_TYPES.join(' / ');
+    }
+
     let latestCodes = [];
     let currentUser = null;
     let managedUsersCache = [];
     let stockCheckCodes = [];
     let auth = null;
 
-    document.addEventListener('DOMContentLoaded', function() { restoreSession(); });
+    document.addEventListener('DOMContentLoaded', function() { buildGiftTypeUI(); restoreSession(); });
 
     function handleLoginKey(event) { if (event.key === 'Enter') { login(); } }
 
@@ -566,7 +592,8 @@
       document.getElementById('historyBtn').style.display = 'block';
       if (currentUser.admin) {
         document.getElementById('adminPanel').classList.remove('hidden');
-        setDefaultSummaryMonth();
+        setDefaultMonth('summaryMonth');
+        setDefaultMonth('stockHistoryMonth');
         loadManagedUsers();
       } else {
         document.getElementById('adminPanel').classList.add('hidden');
@@ -580,10 +607,10 @@
 
     function getSelectedGiftType() {
       const checked = document.querySelector('input[name="giftType"]:checked');
-      return checked ? checked.value : '400';
+      return checked ? checked.value : GIFT_TYPES[0];
     }
 
-    function getSelectedCodeType() { return 'Panda ' + getSelectedGiftType(); }
+    function getSelectedCodeType() { return giftLabel(getSelectedGiftType()); }
 
     function updateTypeOptionUI() {
       document.querySelectorAll('.type-option').forEach(function(label) {
@@ -594,8 +621,8 @@
 
     function onGiftTypeChange() { updateTypeOptionUI(); refreshRemainingCodes(); }
 
-    function setDefaultSummaryMonth() {
-      const monthInput = document.getElementById('summaryMonth');
+    function setDefaultMonth(inputId) {
+      const monthInput = document.getElementById(inputId);
       if (!monthInput || monthInput.value) { return; }
       const now = new Date();
       monthInput.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
@@ -730,7 +757,7 @@
     }
 
     function clearStockForm() {
-      document.getElementById('stockCodeType').value = 'Panda 200';
+      document.getElementById('stockCodeType').value = giftLabel(GIFT_TYPES[0]);
       document.getElementById('stockCodes').value = '';
       document.getElementById('stockNote').value = '';
     }
@@ -757,40 +784,53 @@
 
     function renderRedeemSummary(dailySummary, monthlySummary, today, month) {
       const box = document.getElementById('summaryResult');
-      const grandTotal = calculateGrandTotal_(monthlySummary);
+      // รวมประเภทที่เปิดใช้อยู่ กับประเภทเก่าที่ยังมีในประวัติ จะได้ไม่หายจากรายงาน
+      const types = summaryTypes_(dailySummary.concat(monthlySummary));
+      const grandTotal = calculateGrandTotal_(monthlySummary, types);
       let html = '';
-      html += '<div class="summary-cards" style="grid-template-columns:repeat(4,1fr);">';
-      html += '<div class="summary-card"><div class="summary-card-label">🐼 Panda 200</div><div class="summary-card-value">' + escapeHtml(grandTotal.duck200) + '</div></div>';
-      html += '<div class="summary-card"><div class="summary-card-label">🐼 Panda 400</div><div class="summary-card-value">' + escapeHtml(grandTotal.duck400) + '</div></div>';
-      html += '<div class="summary-card"><div class="summary-card-label">🐼 Panda 800</div><div class="summary-card-value">' + escapeHtml(grandTotal.duck800) + '</div></div>';
+      html += '<div class="summary-cards">';
+      types.forEach(function(type) {
+        html += '<div class="summary-card"><div class="summary-card-label">' + giftEmoji(type) + ' ' +
+          escapeHtml(giftLabel(type)) + '</div><div class="summary-card-value">' + escapeHtml(grandTotal.byType[type]) + '</div></div>';
+      });
       html += '<div class="summary-card"><div class="summary-card-label">📦 รวมเดือนนี้</div><div class="summary-card-value">' + escapeHtml(grandTotal.total) + '</div></div>';
       html += '</div>';
       html += '<div class="report-section">';
       html += '<div class="report-title">📅 สรุปรายวัน ' + escapeHtml(today || 'เฉพาะวันนี้') + '</div>';
-      html += renderReportTable_(dailySummary, 'daily');
+      html += renderReportTable_(dailySummary, 'daily', types);
       html += '</div>';
       html += '<div class="report-section">';
       html += '<div class="report-title">🗓️ สรุปรายเดือน ' + escapeHtml(month || '') + '</div>';
-      html += renderReportTable_(monthlySummary, 'monthly');
+      html += renderReportTable_(monthlySummary, 'monthly', types);
       html += '</div>';
       box.innerHTML = html;
     }
 
-    function renderReportTable_(items, mode) {
+    function summaryTypes_(items) {
+      const seen = {};
+      GIFT_TYPES.forEach(function(type) { seen[type] = true; });
+      items.forEach(function(item) {
+        Object.keys(item.byType || {}).forEach(function(type) { seen[type] = true; });
+      });
+      return Object.keys(seen).sort(function(a, b) { return Number(a) - Number(b); });
+    }
+
+    function renderReportTable_(items, mode, types) {
       if (!items.length) { return '<div class="report-empty">ไม่พบข้อมูล</div>'; }
       const firstHeader = mode === 'monthly' ? 'เดือน' : 'วันที่';
       let html = '';
       html += '<div class="report-table-wrap"><table class="report-table"><thead><tr>';
-      html += '<th>' + firstHeader + '</th><th>ชื่อผู้เบิก</th><th>Panda 200</th><th>Panda 400</th><th>Panda 800</th><th>รวม</th>';
+      html += '<th>' + firstHeader + '</th><th>ชื่อผู้เบิก</th>';
+      types.forEach(function(type) { html += '<th>' + escapeHtml(giftLabel(type)) + '</th>'; });
+      html += '<th>รวม</th>';
       html += '</tr></thead><tbody>';
       items.forEach(function(item) {
         const firstValue = mode === 'monthly' ? item.displayMonth : item.displayDate;
+        const byType = item.byType || {};
         html += '<tr>';
         html += '<td>' + escapeHtml(firstValue || '') + '</td>';
         html += '<td class="email-cell">' + escapeHtml(item.displayName || item.username || '') + '</td>';
-        html += '<td class="number">' + escapeHtml(item.duck200 || 0) + '</td>';
-        html += '<td class="number">' + escapeHtml(item.duck400 || 0) + '</td>';
-        html += '<td class="number">' + escapeHtml(item.duck800 || 0) + '</td>';
+        types.forEach(function(type) { html += '<td class="number">' + escapeHtml(byType[type] || 0) + '</td>'; });
         html += '<td class="number">' + escapeHtml(item.total || 0) + '</td>';
         html += '</tr>';
       });
@@ -798,21 +838,90 @@
       return html;
     }
 
-    function calculateGrandTotal_(items) {
-      return items.reduce(function(sum, item) {
-        sum.duck200 += Number(item.duck200 || 0);
-        sum.duck400 += Number(item.duck400 || 0);
-        sum.duck800 += Number(item.duck800 || 0);
+    function calculateGrandTotal_(items, types) {
+      const sum = { byType: {}, total: 0 };
+      types.forEach(function(type) { sum.byType[type] = 0; });
+      items.forEach(function(item) {
+        const byType = item.byType || {};
+        types.forEach(function(type) { sum.byType[type] += Number(byType[type] || 0); });
         sum.total += Number(item.total || 0);
-        return sum;
-      }, { duck200: 0, duck400: 0, duck800: 0, total: 0 });
+      });
+      return sum;
+    }
+
+    function loadStockHistory() {
+      if (!currentUser || !currentUser.admin) { showError('เฉพาะแอดมินเท่านั้นที่สามารถดูประวัติการเติมโค้ดได้'); return; }
+      const box = document.getElementById('stockHistoryResult');
+      box.innerHTML = '<div class="report-empty">กำลังโหลดประวัติการเติมโค้ด...</div>';
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.ok) {
+            box.innerHTML = '<div class="report-empty">' + escapeHtml(res && res.message ? res.message : 'โหลดประวัติการเติมโค้ดไม่สำเร็จ') + '</div>';
+            return;
+          }
+          renderStockHistory(res.history || [], res.totalByType || {}, res.month || '');
+        })
+        .withFailureHandler(function(err) {
+          box.innerHTML = '<div class="report-empty">เกิดข้อผิดพลาด: ' + escapeHtml(err.message || err) + '</div>';
+        })
+        .getStockHistory({
+          auth: getAuthPayload(),
+          targetUsername: document.getElementById('stockHistoryUsername').value.trim(),
+          month: document.getElementById('stockHistoryMonth').value.trim()
+        });
+    }
+
+    function renderStockHistory(items, totalByType, month) {
+      const box = document.getElementById('stockHistoryResult');
+      const types = summaryTypes_([{ byType: totalByType }]);
+      let grand = 0;
+      let html = '';
+      html += '<div class="summary-cards">';
+      types.forEach(function(type) {
+        const added = Number(totalByType[type] || 0);
+        grand += added;
+        html += '<div class="summary-card"><div class="summary-card-label">' + giftEmoji(type) + ' ' +
+          escapeHtml(giftLabel(type)) + '</div><div class="summary-card-value">' + escapeHtml(added) + '</div></div>';
+      });
+      html += '<div class="summary-card"><div class="summary-card-label">📦 เติมรวมทั้งเดือน</div><div class="summary-card-value">' + escapeHtml(grand) + '</div></div>';
+      html += '</div>';
+      html += '<div class="report-section">';
+      html += '<div class="report-title">📥 รายการเติมโค้ด ' + escapeHtml(month || '') + '</div>';
+      if (!items.length) {
+        html += '<div class="report-empty">ไม่พบข้อมูล</div>';
+      } else {
+        html += '<div class="report-table-wrap"><table class="report-table"><thead><tr>';
+        html += '<th>วันที่ / เวลา</th><th>ผู้เติม</th><th>ประเภท</th><th>เติมสำเร็จ</th><th>ซ้ำ</th><th>ไม่ถูกต้อง</th><th>หมายเหตุ</th>';
+        html += '</tr></thead><tbody>';
+        items.forEach(function(item) {
+          html += '<tr>';
+          html += '<td>' + escapeHtml(item.timestamp || '') + '</td>';
+          html += '<td class="email-cell">' + escapeHtml(item.displayName || item.username || '') + '</td>';
+          html += '<td>' + escapeHtml(normalizeDisplayCodeType(item.codeType || '')) + '</td>';
+          html += '<td class="number">' + escapeHtml(item.added || 0) + '</td>';
+          html += '<td class="number">' + escapeHtml(item.duplicate || 0) + '</td>';
+          html += '<td class="number">' + escapeHtml(item.invalid || 0) + '</td>';
+          html += '<td class="email-cell">' + escapeHtml(item.note || '') + '</td>';
+          html += '</tr>';
+        });
+        html += '</tbody></table></div>';
+      }
+      html += '</div>';
+      box.innerHTML = html;
+    }
+
+    function clearStockHistory() {
+      document.getElementById('stockHistoryUsername').value = '';
+      document.getElementById('stockHistoryMonth').value = '';
+      document.getElementById('stockHistoryResult').innerHTML = '';
+      setDefaultMonth('stockHistoryMonth');
     }
 
     function clearRedeemSummary() {
       document.getElementById('summaryUsername').value = '';
       document.getElementById('summaryDate').value = '';
       document.getElementById('summaryResult').innerHTML = '';
-      setDefaultSummaryMonth();
+      setDefaultMonth('summaryMonth');
     }
 
     function loadStockCheck() {
